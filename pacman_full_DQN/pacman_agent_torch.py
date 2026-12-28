@@ -47,7 +47,8 @@ def log_to_csv(log_path, log_dict):
             writer.writeheader()
         writer.writerow(log_dict)
 
-log_path = os.path.join("logs", "progress.csv")
+# Not progress.csv: that file is the original agent's committed log
+log_path = os.path.join("logs", "progress_torch.csv")
 
 # Preprocessing function
 def preprocess_frame(frame):
@@ -89,7 +90,6 @@ class DuelingDQN(nn.Module):
 
     def forward(self, x):
         x = torch.tensor(x, dtype=torch.float32) if not torch.is_tensor(x) else x
-        x = x / 255.0  # normalize if input is uint8
         x = self.conv1(x)
         x = F.relu(x)
         x = self.conv2(x)
@@ -194,7 +194,7 @@ def save_model(model, replay_memory, dq, step, path_prefix="saved_model/"):
     }, os.path.join(path_prefix, "model.pt"))
 
 def load_model(model, path_prefix="saved_model/"):
-    checkpoint = torch.load(os.path.join(path_prefix, "model.pt"))
+    checkpoint = torch.load(os.path.join(path_prefix, "model.pt"), weights_only=False)  # holds the replay buffer
     model.load_state_dict(checkpoint['model_state_dict'])
     return checkpoint['replay_memory'], checkpoint['dq'], checkpoint['step']
 
@@ -221,37 +221,44 @@ def main(args=None):
     if args is None:
         args = parse_args()
     watch = watch_flag and not args.no_watch
+    if watch:
+        global env
+        env = gym.make("ALE/MsPacman-v5", render_mode="human")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_wandb = wandb is not None and not args.no_wandb
     run = None
     if use_wandb:
         tags = [t for t in args.wandb_tags.split(",") if t]
-        run = wandb.init(
-            entity="shehio",
-            project="pacman-rl",
-            config={
-                "env": "ALE/MsPacman-v5",
-                "lr": args.lr,
-                "max_steps": args.max_steps,
-                "batch_size": batch_size,
-                "update_freq": args.update_freq,
-                "learn_freq": learn_freq,
-                "learn_start": args.learn_start,
-                "save_freq": save_freq,
-                "replay_memory_size": args.replay_size,
-                "replay_alpha": replay_alpha,
-                "replay_beta": replay_beta,
-                "replay_epsilon": replay_epsilon,
-                "double_dqn": args.double_dqn,
-                "gamma": 0.99,
-                "grad_clip": 10,
-                "input_height": input_height,
-                "input_width": input_width,
-                "frame_stack": 4,
-                "device": str(device),
-            },
-            tags=tags or None,
-        )
+        try:
+            run = wandb.init(
+                entity="shehio",
+                project="pacman-rl",
+                config={
+                    "env": "ALE/MsPacman-v5",
+                    "lr": args.lr,
+                    "max_steps": args.max_steps,
+                    "batch_size": batch_size,
+                    "update_freq": args.update_freq,
+                    "learn_freq": learn_freq,
+                    "learn_start": args.learn_start,
+                    "save_freq": save_freq,
+                    "replay_memory_size": args.replay_size,
+                    "replay_alpha": replay_alpha,
+                    "replay_beta": replay_beta,
+                    "replay_epsilon": replay_epsilon,
+                    "double_dqn": args.double_dqn,
+                    "gamma": 0.99,
+                    "grad_clip": 10,
+                    "input_height": input_height,
+                    "input_width": input_width,
+                    "frame_stack": 4,
+                    "device": str(device),
+                },
+                tags=tags or None,
+            )
+        except Exception as e:  # not logged in, no network
+            print(f"wandb unavailable ({e}); continuing without tracking")
+            use_wandb = False
     model = DuelingDQN((4, input_height, input_width), action_space_size).to(device)
     target_model = DuelingDQN((4, input_height, input_width), action_space_size).to(device)
     target_model.load_state_dict(model.state_dict())

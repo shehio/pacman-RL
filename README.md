@@ -61,7 +61,7 @@ The progress made on training or playing the game can be visualized using the CS
 The modern PyTorch agent (`pacman_full_DQN/pacman_agent_torch.py`) is instrumented with [Weights & Biases](https://wandb.ai) (entity `shehio`, project `pacman-rl`). The legacy TF1.x agents are untouched. What gets logged:
 
 - All hyperparameters (learning rate, target update frequency, replay settings, Double DQN on/off, etc.) as the run config.
-- Per episode, at the episode-end hook that already wrote `logs/progress.csv`: `episode_reward`, `episode`, `episode_length`, `episode_reward_avg10`, `epsilon`.
+- Per episode, at the episode-end hook that also writes `logs/progress_torch.csv`: `episode_reward`, `episode`, `episode_length`, `episode_reward_avg10`, `epsilon`.
 - Per training update, inside the `learn_freq` block (throttled to every 50th update): `loss`, `td_error`, `epsilon`, `beta`.
 - End-of-run summary: `final_step`, `final_episode`, `episodes_completed`, `best_episode_reward`, `mean_episode_reward`, `final_episode_reward_avg10`.
 
@@ -76,7 +76,7 @@ $ cd pacman_full_DQN
 $ python pacman_agent_torch.py --lr 0.00025 --no-watch --no-load
 ```
 
-Run without wandb (offline or not installed): add `--no-wandb`, or set `WANDB_MODE=disabled`. Either way the CSV logging still happens, so nothing depends on wandb being available. `logs/progress.csv` is a per-run artifact, so it is gitignored going forward and wandb is the durable record.
+Run without wandb (offline or not installed): add `--no-wandb`, or set `WANDB_MODE=disabled`. Either way the CSV logging still happens, so nothing depends on wandb being available. `logs/progress_torch.csv` is a per-run artifact, so it is gitignored and wandb is the durable record. (`logs/progress.csv` is the original agent's committed log and is not touched.)
 
 One caveat when reading short runs: the exploration schedule holds epsilon at 1.0 for the first 10000 steps, so a run shorter than that is pure random play and `episode_reward` will look the same no matter what you changed. Use `loss` and `td_error` to sanity check a short run, and `episode_reward_avg10` only once training has actually started acting greedily.
 
